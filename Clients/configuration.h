@@ -1,0 +1,34 @@
+
+
+#include "csapp.h"
+
+#define Port 3333
+#define MAX_NAME_LEN 256
+#define taille_morceaux 50
+#define NPROC 2
+
+#define taille_requette sizeof(request_t)
+#define taille_repsonse sizeof(response_t)
+
+pid_t pids[NPROC];
+
+enum typereq_t {
+    GET,
+    PUT,
+    LS
+} ;
+
+typedef struct request_t {
+    enum typereq_t type_request ;
+    char nom_request[MAX_NAME_LEN];
+} request_t;
+
+
+
+typedef struct response_t {
+    int taille_reponse;  // Total size of file/response
+    int code_retour;     // Success/error code
+} response_t;
+
+
+

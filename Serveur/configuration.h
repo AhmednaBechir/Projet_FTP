@@ -4,13 +4,11 @@
 
 #define Port 3333
 #define MAX_NAME_LEN 256
-#define Morceaux 10
+#define taille_morceaux 50
 #define NPROC 2
 
-#define SUCCESS 1
-#define ERREUR 0
-
-
+#define taille_requette sizeof(request_t)
+#define taille_repsonse sizeof(response_t)
 
 pid_t pids[NPROC];
 
@@ -26,8 +24,11 @@ typedef struct request_t {
 } request_t;
 
 
+
 typedef struct response_t {
-    int taille_reponse;
-    char morceaux[Morceaux];
-    int code_retour;
+    int taille_reponse;  // Total size of file/response
+    int code_retour;     // Success/error code
 } response_t;
+
+
+
