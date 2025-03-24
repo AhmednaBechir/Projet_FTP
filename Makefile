@@ -15,21 +15,24 @@ LDFLAGS =
 #LIBS += -lsocket -lnsl -lrt
 LIBS += -lpthread
 
-INCLUDE = csapp.h
-OBJS = csapp.o echo.o
-INCLDIR = -I.
+SRC_SERVEUR = $(wildcard Serveur/*.c);
+SRC_CLIENTS = $(wildcard Clients_folder/*.c)
+OBJS_SERVEUR =$(SRC_SERVEUR:.c=.o)
+OBJS_ClIENTS =$(SRC_CLIENTS:.c=.o)
 
-PROGS = echoserveri echoclient serveurConcurrent serveurConcurrentPool
+PROGS = client_exec serveur_exec
 
 
 all: $(PROGS)
 
-%.o: %.c $(INCLUDE)
-	$(CC) $(CFLAGS) $(INCLDIR) -c -o $@ $<
-	
-%: %.o $(OBJS)
-	$(CC) -o $@ $(LDFLAGS) $^ $(LIBS)
-#	$(CC) -o $@ $(LDFLAGS) $(LIBS) $^
-	
+%.o: %.c
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+client_exec : $(OBJS_ClIENTS) 
+	$(CC) -o ./Clients_folder/client $(LDFLAGS) $^ $(LIBS)
+
+serveur_exec : $(OBJS_SERVEUR)
+	$(CC) -o ./Serveur/serveur $(LDFLAGS) $^ $(LIBS)
+
 clean:
-	rm -f $(PROGS) *.o
+	rm -f ./Clients_folder/client ./Serveur/serveur ./Clients_folder/*.o ./Serveur/*.o
