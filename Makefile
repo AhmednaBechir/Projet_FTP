@@ -32,6 +32,8 @@ client_exec : $(OBJS_ClIENTS)
 	$(CC) -o ./Clients_folder/client $(LDFLAGS) $^ $(LIBS)
 
 serveur_exec : $(OBJS_SERVEUR)
+	@echo $(SRC_SERVEUR)
+	@echo $(OBJS_SERVEUR)
 	$(CC) -o ./Serveur/serveur $(LDFLAGS) $^ $(LIBS)
 
 clean:
