@@ -45,12 +45,15 @@ void Request_File(const char * file_name, enum typereq_t type_request, int clien
 
 void Receive_File(int clientfd) {
     int bytes_read;
+    int total_bytes_read = 0;
     char buf[MAXLINE];
-    time_t start, end;
+    int nombre_des_morceaux;
+    struct timeval start, end;
 
     
     // Start time
-    time(&start);
+    gettimeofday(&start, NULL);
+    
 
     bytes_read = Rio_readn(clientfd, buf, taille_reponse_structure);
     if (bytes_read == taille_reponse_structure) {
@@ -77,38 +80,57 @@ void Receive_File(int clientfd) {
                 return;
             }
             
-            bytes_read = Rio_readn(clientfd, file_buffer, response.taille_reponse);
+            // Add the client files path to the empty complete file path
+            strcat(complete_file_path, client_files_path);
+            strcat(complete_file_path, requette.nom_request);
+
+            // Save file locally                    
+            int new_file_descriptor = Open(complete_file_path, 
+            O_WRONLY | O_CREAT | O_TRUNC | O_RDONLY, 0644);
             
-            time(&end);
-            
-            // i have to change the way i measure time because this measurement is in 1 second precision and the transfers take less then a second so it shows me 0.
-            double time_taken = difftime(end, start);
-            double kbytes_per_sec;
-            if(time_taken > 0) 
-                kbytes_per_sec = (bytes_read / 1024.0) / time_taken ;
-            else
-                kbytes_per_sec = 0;
-            
-            
-            if (bytes_read == response.taille_reponse) {
-                // Add the client files path to the empty complete file path
-                strcat(complete_file_path, client_files_path);
-                strcat(complete_file_path, requette.nom_request);
+
+            // Calculate number of chunks
+            nombre_des_morceaux = (response.taille_reponse + taille_morceaux - 1) / taille_morceaux;
+
+            for (int i = 0; i < nombre_des_morceaux; i++) {
+
+                // Calculating bytes to read for this chunk
+                int chunk_size ;
+                if (i == nombre_des_morceaux - 1) 
+                    chunk_size = (response.taille_reponse % taille_morceaux) ;// Last chunk
+                else
+                    chunk_size = taille_morceaux; 
+
+                // Ensuring chunk_size is not zero                
+                if (chunk_size == 0)
+                    chunk_size = taille_morceaux ; // edge case for when file size is multiple de la taile des morceaux
+
+                bytes_read = Rio_readn(clientfd, file_buffer + total_bytes_read, chunk_size);
                 
-                // Save file locally                    
-                int new_file_descriptor = Open(complete_file_path, 
-                    O_WRONLY | O_CREAT | O_TRUNC | O_RDONLY, 0644);
-                
-                if (new_file_descriptor > 0) {
-                    Rio_writen(new_file_descriptor, file_buffer, response.taille_reponse);
-                    Close(new_file_descriptor);
-                    
-                    printf("File received successfully:\n");
-                    printf("- Bytes received: %d\n", bytes_read);
-                    printf("- Time taken: %.2f seconds\n", time_taken);
-                    printf("- Transfer speed: %.2f KB/s\n", kbytes_per_sec);
-                }                    
+                if (bytes_read != chunk_size) {
+                    perror("Error reading file chunk");
+                    break;
+                }
+
+                total_bytes_read += bytes_read;
+
+                // Write the chunk to file
+                Rio_writen(new_file_descriptor, file_buffer + total_bytes_read - bytes_read, bytes_read); 
+
             }
+
+            Close(new_file_descriptor);
+            
+            gettimeofday(&end, NULL);
+            double time_taken = (end.tv_sec - start.tv_sec) + 
+                                (end.tv_usec - start.tv_usec) / 1000000.0;
+            double kbytes_per_sec = (total_bytes_read / 1024.0) / time_taken;
+            
+            printf("File received successfully:\n");
+            printf("- Bytes received: %d\n", total_bytes_read);
+            printf("- Total file size: %d\n", response.taille_reponse);
+            printf("- Time taken: %.2f seconds\n", time_taken);
+            printf("- Transfer speed: %.2f KB/s\n", kbytes_per_sec);
 
             free(file_buffer);
             break;

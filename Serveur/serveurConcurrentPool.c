@@ -44,6 +44,7 @@ void Server_Body(int connfd) {
     int n;
     int fd_fichier_envoyer;
     char buf[MAXLINE];
+    int nombre_des_morceaux;
     
     while (1) {  // Allow multiple requests per connection
         n = Rio_readn(connfd, buf, taille_requette);
@@ -87,7 +88,7 @@ void Server_Body(int connfd) {
                 // Restore original values for local use
                 ntoh_response(&reponse);
 
-                char *file_buffer = malloc(reponse.taille_reponse);
+                char *file_buffer = malloc(taille_morceaux);
                 if (!file_buffer) {
                     Close(fd_fichier_envoyer);
                     reponse.code_retour = 500;
@@ -96,10 +97,31 @@ void Server_Body(int connfd) {
 
                 reponse.code_retour = 0;
 
-                n = Rio_readn(fd_fichier_envoyer, file_buffer, reponse.taille_reponse);
-                if (n == reponse.taille_reponse) {
-                    Rio_writen(connfd, file_buffer, reponse.taille_reponse);
+                // Calculate number of chunks
+                nombre_des_morceaux = (reponse.taille_reponse + taille_morceaux - 1) / taille_morceaux;
+
+                for (int i = 0; i < nombre_des_morceaux; i++) {
+                    // Calculating bytes to read for this chunk
+                    int chunk_size ;
+                    if (i == nombre_des_morceaux - 1) 
+                        chunk_size = (reponse.taille_reponse % taille_morceaux) ;// Last chunk
+                    else
+                        chunk_size = taille_morceaux; 
+
+                    // Ensuring chunk_size is not zero                
+                    if (chunk_size == 0)
+                        chunk_size = taille_morceaux ; // edge case for when file size is multiple de la taile des morceaux
+
+                    n = Rio_readn(fd_fichier_envoyer, file_buffer, chunk_size);
+                    
+                    if (n != chunk_size) {
+                        perror("Error reading file chunk");
+                        break;
+                    }
+
+                    Rio_writen(connfd, file_buffer, chunk_size);
                 }
+            
                 
                 if(fd_fichier_envoyer > 0)
                     Close(fd_fichier_envoyer);
