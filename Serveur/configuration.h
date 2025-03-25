@@ -8,7 +8,7 @@
 #define NPROC 2
 
 #define taille_requette sizeof(request_t)
-#define taille_repsonse sizeof(response_t)
+#define taille_reponse_structure sizeof(response_t)
 
 pid_t pids[NPROC];
 

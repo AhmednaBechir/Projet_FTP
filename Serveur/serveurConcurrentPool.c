@@ -1,18 +1,16 @@
-/*
- * echoserveri.c - An iterative echo server
- */
 
 #include "configuration.h"
 
-char complete_file_path[] = "Serveur/Server_Files/";
+char server_files_path[] = "Serveur/Server_Files/";
+char complete_file_path[MAX_NAME_LEN + sizeof(server_files_path) +1];
+
 
 void sigchld_handler(int sig) {
     pid_t pid;
     int status;
-    while ((pid = waitpid(-1, &status, WNOHANG )) > 0) {
-
-    }
+    while ((pid = waitpid(-1, &status, WNOHANG )) > 0);
 }
+
 
 void sigint_handler(int sig) {
     for (size_t i = 0; i < NPROC; i++) {
@@ -38,11 +36,16 @@ void Server_Body(int connfd) {
 
     response_t reponse;
     // we check if the type of requette is valid, and if it is we do le traitement selon its type
-    switch (requette.type_request) {
-        
+    switch (requette.type_request) {        
         case GET :
+            printf("Le nom du fichier demander %s\n", requette.nom_request);
 
-            // add the file path to the file name received from the client
+            // IMPORTANT: Reset the complete path before each use
+            memset(complete_file_path, 0, sizeof(complete_file_path));
+            
+            // copy the server file path into the now empty complete file path
+            strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);
+            // add the file name received from the client to the server files path thus getting the complete file path
             strcat(complete_file_path, requette.nom_request);
 
             // try opening the file
@@ -54,23 +57,40 @@ void Server_Body(int connfd) {
                 perror("open failed"); // Prints "open failed: No such file or directory"
                 reponse.code_retour = 404; // to say that the file doesnt exists
                 reponse.taille_reponse =0;
-            }
-            else {    
+            } else {    
                 reponse.taille_reponse = lseek(fd_fichier_envoyer, 0, SEEK_END); // Jump to end, return position (size)
                 if ( reponse.taille_reponse == -1) {
                     perror("lseek failed");
-                    close(fd_fichier_envoyer);
-                    
+                    close(fd_fichier_envoyer);                    
                 }
 
-                // Reset file offset to start (so i can start senidng from the begining)
+                // Reset file offset to start (so i can start sending from the begining)
                 lseek(fd_fichier_envoyer, 0, SEEK_SET);
             }   
+
             char buf[MAXLINE] ;
-            memcpy(buf, &reponse, taille_repsonse);
-            Rio_writen(connfd, buf, taille_repsonse);
+            memcpy(buf, &reponse, taille_reponse_structure);
+            Rio_writen(connfd, buf, taille_reponse_structure);
+
+            char *file_buffer = malloc(reponse.taille_reponse);
+            if (!file_buffer) {
+                Close(fd_fichier_envoyer);
+                reponse.code_retour = 500; // Server error (malloc failed)
+                return;
+            }
+
+            reponse.code_retour = 0; // pour dire qu'il y a pas de problem
+
+            n = Rio_readn(fd_fichier_envoyer, file_buffer, reponse.taille_reponse);
+            if(n == reponse.taille_reponse) {
+                Rio_writen(connfd, file_buffer, reponse.taille_reponse);
+            }
+            
+            Close(fd_fichier_envoyer);
+            free(file_buffer);
 
             break;
+
         case PUT :
             // non gerer pour le moment
             break;
@@ -103,20 +123,16 @@ int main(int argc, char **argv)
     clientlen = (socklen_t)sizeof(clientaddr);
     listenfd = Open_listenfd(Port);
 
-    for (size_t i = 0; i < NPROC; i++)
-    {
+    for (size_t i = 0; i < NPROC; i++) {
         pids[i]= Fork();
-        if (pids[i]==0)
-        {
+        if (pids[i]==0) {
             break;
-        }
-        
+        }    
     }
     
 
     while (1) {
         
-
         while ((connfd = accept(listenfd, (SA *)&clientaddr, &clientlen)) <0) ;
         /* determine the name of the client */
         Getnameinfo((SA *) &clientaddr, clientlen,
@@ -130,7 +146,7 @@ int main(int argc, char **argv)
             client_ip_string);
 
         Server_Body(connfd);
-
+        
         Close(connfd);           
         
     }
