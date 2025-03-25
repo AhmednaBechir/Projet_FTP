@@ -1,5 +1,24 @@
-
 #include "configuration.h"
+
+void hton_request(request_t *req) {
+    req->type_request = htonl(req->type_request);
+    // No need to convert strings
+}
+
+void ntoh_request(request_t *req) {
+    req->type_request = ntohl(req->type_request);
+}
+
+void hton_response(response_t *resp) {
+    resp->taille_reponse = htonl(resp->taille_reponse);
+    resp->code_retour = htonl(resp->code_retour);
+}
+
+void ntoh_response(response_t *resp) {
+    resp->taille_reponse = ntohl(resp->taille_reponse);
+    resp->code_retour = ntohl(resp->code_retour);
+}
+
 
 char server_files_path[] = "Serveur/Server_Files/";
 char complete_file_path[MAX_NAME_LEN + sizeof(server_files_path) +1];
@@ -19,91 +38,86 @@ void sigint_handler(int sig) {
 
 }
 
+
 void Server_Body(int connfd) {
-    // check if the client request is of type GET and treat it, becaus eother types arent treated for now
     request_t requette;
     int n;
     int fd_fichier_envoyer;
     char buf[MAXLINE];
     
-    n = Rio_readn(connfd, buf, taille_requette);
-        if (n==taille_requette)
-        {
-            // Cast the buffer to the request_t structure
-            memcpy(&requette, buf, taille_requette);
+    while (1) {  // Allow multiple requests per connection
+        n = Rio_readn(connfd, buf, taille_requette);
+        if (n != taille_requette) {
+            break;  // Connection error or closed
         }
-        
 
-    response_t reponse;
-    // we check if the type of requette is valid, and if it is we do le traitement selon its type
-    switch (requette.type_request) {        
-        case GET :
-            printf("Le nom du fichier demander %s\n", requette.nom_request);
+        // Convert from network byte order
+        memcpy(&requette, buf, taille_requette);
+        ntoh_request(&requette);
 
-            // IMPORTANT: Reset the complete path before each use
-            memset(complete_file_path, 0, sizeof(complete_file_path));
-            
-            // copy the server file path into the now empty complete file path
-            strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);
-            // add the file name received from the client to the server files path thus getting the complete file path
-            strcat(complete_file_path, requette.nom_request);
+        response_t reponse;
+        switch (requette.type_request) {
+            case GET:
+                printf("Requested filename: %s\n", requette.nom_request);
 
-            // try opening the file
-            fd_fichier_envoyer = open(complete_file_path, O_RDONLY);
+                memset(complete_file_path, 0, sizeof(complete_file_path));
+                strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);
+                strcat(complete_file_path, requette.nom_request);
 
-            if (fd_fichier_envoyer < 0 && errno == ENOENT) // we couldnt open the file BECAUSE it doesnt exist
-            {   
-                // this is so i know whats the problem if there ever was any
-                perror("open failed"); // Prints "open failed: No such file or directory"
-                reponse.code_retour = 404; // to say that the file doesnt exists
-                reponse.taille_reponse =0;
-            } else {    
-                reponse.taille_reponse = lseek(fd_fichier_envoyer, 0, SEEK_END); // Jump to end, return position (size)
-                if ( reponse.taille_reponse == -1) {
-                    perror("lseek failed");
-                    close(fd_fichier_envoyer);                    
+                fd_fichier_envoyer = open(complete_file_path, O_RDONLY);
+
+                if (fd_fichier_envoyer < 0 && errno == ENOENT) {
+                    perror("open failed");
+                    reponse.code_retour = 404;
+                    reponse.taille_reponse = 0;
+                } else {    
+                    reponse.taille_reponse = lseek(fd_fichier_envoyer, 0, SEEK_END);
+                    if (reponse.taille_reponse == -1) {
+                        perror("lseek failed");
+                        Close(fd_fichier_envoyer);
+                    }
+                    lseek(fd_fichier_envoyer, 0, SEEK_SET);
+                }   
+
+                // Convert to network byte order before sending
+                hton_response(&reponse);
+                memcpy(buf, &reponse, taille_reponse_structure);
+                Rio_writen(connfd, buf, taille_reponse_structure);
+
+                // Restore original values for local use
+                ntoh_response(&reponse);
+
+                char *file_buffer = malloc(reponse.taille_reponse);
+                if (!file_buffer) {
+                    Close(fd_fichier_envoyer);
+                    reponse.code_retour = 500;
+                    continue;
                 }
 
-                // Reset file offset to start (so i can start sending from the begining)
-                lseek(fd_fichier_envoyer, 0, SEEK_SET);
-            }   
+                reponse.code_retour = 0;
 
-            char buf[MAXLINE] ;
-            memcpy(buf, &reponse, taille_reponse_structure);
-            Rio_writen(connfd, buf, taille_reponse_structure);
+                n = Rio_readn(fd_fichier_envoyer, file_buffer, reponse.taille_reponse);
+                if (n == reponse.taille_reponse) {
+                    Rio_writen(connfd, file_buffer, reponse.taille_reponse);
+                }
+                
+                if(fd_fichier_envoyer > 0)
+                    Close(fd_fichier_envoyer);
+                free(file_buffer);
+                break;
 
-            char *file_buffer = malloc(reponse.taille_reponse);
-            if (!file_buffer) {
-                Close(fd_fichier_envoyer);
-                reponse.code_retour = 500; // Server error (malloc failed)
+            case BYE:
+                // Client wants to end the connection
                 return;
-            }
 
-            reponse.code_retour = 0; // pour dire qu'il y a pas de problem
-
-            n = Rio_readn(fd_fichier_envoyer, file_buffer, reponse.taille_reponse);
-            if(n == reponse.taille_reponse) {
-                Rio_writen(connfd, file_buffer, reponse.taille_reponse);
-            }
-            
-            Close(fd_fichier_envoyer);
-            free(file_buffer);
-
-            break;
-
-        case PUT :
-            // non gerer pour le moment
-            break;
-        case LS :
-            // non gerer pour le moment
-            break;    
-        
-        default:
-            //dire au client that his requette type deosnt exist
-            reponse.code_retour = 400;
-            break;
+            default:
+                reponse.code_retour = 400;
+                break;
+        }
     }
 }
+
+
 
 /* 
  * Note that this code only works with IPv4 addresses

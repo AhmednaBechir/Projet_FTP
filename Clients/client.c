@@ -1,5 +1,25 @@
 
 #include "configuration.h"
+#include <sys/time.h>
+
+void hton_request(request_t *req) {
+    req->type_request = htonl(req->type_request);
+    // No need to convert strings
+}
+
+void ntoh_request(request_t *req) {
+    req->type_request = ntohl(req->type_request);
+}
+
+void hton_response(response_t *resp) {
+    resp->taille_reponse = htonl(resp->taille_reponse);
+    resp->code_retour = htonl(resp->code_retour);
+}
+
+void ntoh_response(response_t *resp) {
+    resp->taille_reponse = ntohl(resp->taille_reponse);
+    resp->code_retour = ntohl(resp->code_retour);
+}
 
 request_t requette;
 response_t response;
@@ -8,75 +28,94 @@ char client_files_path[] = "Clients/Client_Files/";
 char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
 
 
+
 void Request_File(const char * file_name, enum typereq_t type_request, int clientfd) {
-    char buf[MAXLINE] ;
+    char buf[MAXLINE];
 
     strncpy(requette.nom_request, file_name, MAX_NAME_LEN - 1);
-    requette.nom_request[MAX_NAME_LEN - 1] = '\0'; // Ensure null termination
+    requette.nom_request[MAX_NAME_LEN - 1] = '\0';
 
     requette.type_request = GET;
 
+    // Convert to network byte order
+    hton_request(&requette);
     memcpy(buf, &requette, taille_requette);
     Rio_writen(clientfd, buf, taille_requette);
 }
 
-
-void Receive_File( int clientfd) {
+void Receive_File(int clientfd) {
     int bytes_read;
     char buf[MAXLINE];
+    time_t start, end;
+
     
+    // Start time
+    time(&start);
+
     bytes_read = Rio_readn(clientfd, buf, taille_reponse_structure);
-        if ( bytes_read == taille_reponse_structure ) {
-            // Cast the buffer to the response_t structure
-            memcpy(&response, buf, taille_reponse_structure);
-        }
-
-    switch (response.code_retour) {
-        case 400 :
-                printf("%d ta requette est incorrecte : non traite par le serveur\n", response.code_retour);
-            break;  
-        case 404 :
-            printf("%d File Not Found\n", response.code_retour);
-            break;
-        case 500 :
-                printf("%d Server Error\n", response.code_retour);
-            break; 
-
-        case 0 :
-            // whats missing here is the netwrok to host and host to network conversion
-                char *file_buffer = malloc(response.taille_reponse);
-                if (!file_buffer) {
-                    fprintf(stderr, "Memory allocation failed\n");
-                    return;
-                }
-                
-                bytes_read = Rio_readn(clientfd, file_buffer, response.taille_reponse);
-                  
-                if (bytes_read == response.taille_reponse) {
-                    // add the client files path to the empty complete file path
-                    strcat(complete_file_path, client_files_path);
-                    // add the file name of la requette to the client files path creating the complete file path
-                    strcat(complete_file_path, requette.nom_request);
-                    
-                    // Save file locally                    
-                    int new_file_descriptor = Open(complete_file_path, O_WRONLY | O_CREAT | O_TRUNC | O_RDONLY, 0644);
-                    
-                    if (new_file_descriptor > 0) {
-                        Rio_writen(new_file_descriptor, file_buffer, response.taille_reponse);
-                        Close(new_file_descriptor);
-                        printf("File received successfully: %d bytes\n", bytes_read);
-                    }                    
-                }
-
-                free(file_buffer);
-            break; 
-
-        default:   
-            break;
+    if (bytes_read == taille_reponse_structure) {
+        // Convert from network byte order
+        memcpy(&response, buf, taille_reponse_structure);
+        ntoh_response(&response);
     }
 
+    switch (response.code_retour) {
+        case 400:
+            printf("400: Request incorrect, not processed by server\n");
+            return;
+        case 404:
+            printf("404: File Not Found\n");
+            return;
+        case 500:
+            printf("500: Server Error\n");
+            return;
 
+        case 0:
+            char *file_buffer = malloc(response.taille_reponse);
+            if (!file_buffer) {
+                fprintf(stderr, "Memory allocation failed\n");
+                return;
+            }
+            
+            bytes_read = Rio_readn(clientfd, file_buffer, response.taille_reponse);
+            
+            time(&end);
+            
+            // i have to change the way i measure time because this measurement is in 1 second precision and the transfers take less then a second so it shows me 0.
+            double time_taken = difftime(end, start);
+            double kbytes_per_sec;
+            if(time_taken > 0) 
+                kbytes_per_sec = (bytes_read / 1024.0) / time_taken ;
+            else
+                kbytes_per_sec = 0;
+            
+            
+            if (bytes_read == response.taille_reponse) {
+                // Add the client files path to the empty complete file path
+                strcat(complete_file_path, client_files_path);
+                strcat(complete_file_path, requette.nom_request);
+                
+                // Save file locally                    
+                int new_file_descriptor = Open(complete_file_path, 
+                    O_WRONLY | O_CREAT | O_TRUNC | O_RDONLY, 0644);
+                
+                if (new_file_descriptor > 0) {
+                    Rio_writen(new_file_descriptor, file_buffer, response.taille_reponse);
+                    Close(new_file_descriptor);
+                    
+                    printf("File received successfully:\n");
+                    printf("- Bytes received: %d\n", bytes_read);
+                    printf("- Time taken: %.2f seconds\n", time_taken);
+                    printf("- Transfer speed: %.2f KB/s\n", kbytes_per_sec);
+                }                    
+            }
+
+            free(file_buffer);
+            break;
+    }
 }
+
+
 
 int main(int argc, char **argv)
 {
