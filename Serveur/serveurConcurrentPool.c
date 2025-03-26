@@ -133,7 +133,7 @@ void Server_Body(int connfd) {
                 return;
 
             default:
-                reponse.code_retour = 400;
+                reponse.code_retour = 400; // the code means the  Request is incorrect, not processed by server
                 break;
         }
     }
@@ -181,8 +181,9 @@ int main(int argc, char **argv)
         printf("server connected to %s (%s)\n", client_hostname,
             client_ip_string);
 
-        Server_Body(connfd);
         
+        Server_Body(connfd);
+                
         Close(connfd);           
         
     }

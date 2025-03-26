@@ -29,13 +29,13 @@ char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
 
 
 
-void Request_File(const char * file_name, enum typereq_t type_request, int clientfd) {
+void Envoi_requette(const char * file_name, enum typereq_t type_request, int clientfd) {
     char buf[MAXLINE];
 
     strncpy(requette.nom_request, file_name, MAX_NAME_LEN - 1);
     requette.nom_request[MAX_NAME_LEN - 1] = '\0';
 
-    requette.type_request = GET;
+    requette.type_request = type_request;
 
     // Convert to network byte order
     hton_request(&requette);
@@ -64,13 +64,13 @@ void Receive_File(int clientfd) {
 
     switch (response.code_retour) {
         case 400:
-            printf("400: Request incorrect, not processed by server\n");
+            printf("400: Request incorrect, not processed by server\n\n");
             return;
         case 404:
-            printf("404: File Not Found\n");
+            printf("404: File Not Found\n\n");
             return;
         case 500:
-            printf("500: Server Error\n");
+            printf("500: Server Error\n\n");
             return;
 
         case 0:
@@ -81,7 +81,8 @@ void Receive_File(int clientfd) {
             }
             
             // Add the client files path to the empty complete file path
-            strcat(complete_file_path, client_files_path);
+            memset(complete_file_path, 0, sizeof(complete_file_path));
+            strncpy(complete_file_path, client_files_path, sizeof(complete_file_path) - 1);
             strcat(complete_file_path, requette.nom_request);
 
             // Save file locally                    
@@ -130,7 +131,7 @@ void Receive_File(int clientfd) {
             printf("- Bytes received: %d\n", total_bytes_read);
             printf("- Total file size: %d\n", response.taille_reponse);
             printf("- Time taken: %.2f seconds\n", time_taken);
-            printf("- Transfer speed: %.2f KB/s\n", kbytes_per_sec);
+            printf("- Transfer speed: %.2f KB/s\n\n", kbytes_per_sec);
 
             free(file_buffer);
             break;
@@ -167,23 +168,38 @@ int main(int argc, char **argv)
      * has not yet called "Accept" for this connection
      */
     printf("client connected to the Server\n"); 
-    
-    printf("Enter a file name: ");
-    read = getline(&line, &len, stdin);
-    if (read == -1) {
-        perror("Error reading input");
-        return 1;
+    while (1) {
+        printf("Enter a file name (or 'bye' to exit): ");
+        read = getline(&line, &len, stdin);
+        if (read == -1) {
+            perror("Error reading input");
+            return 1;
+        }
+
+        // Remove newline (if present)
+        if (read > 0 && line[read - 1] == '\n') {
+            line[read - 1] = '\0';
+        }
+
+        // Check for exit command wether lower or upper case
+        if (strcmp(line, "bye") == 0 || strcmp(line, "BYE") == 0) {
+            printf("Goodbye!\n");
+            free(line);  // Don't forget to free allocated memory
+
+            // Commande BYE
+            Envoi_requette(line, BYE, clientfd);
+
+            break;  // Exit the loop
+        }
+
+        // If not "bye", treat as file name for GET request
+        printf("\nGET: %s\n", line);
+        // Commande GET
+        Envoi_requette(line, GET, clientfd);
+        Receive_File(clientfd);
     }
 
-    // Remove newline (if present)
-    if (line[read - 1] == '\n')
-        line[read - 1] = '\0';
-
- 
-    Request_File(line, GET, clientfd);
-
-    Receive_File(clientfd);
-
     Close(clientfd);
+
     exit(0);
 }
