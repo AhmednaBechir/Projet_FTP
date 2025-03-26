@@ -1,4 +1,10 @@
 #include "configuration.h"
+#include "csapp.h"
+#include <arpa/inet.h>
+
+static const size_t taille_requette= sizeof(request_t);
+static const size_t taille_reponse_structure = sizeof(response_t);
+pid_t pids[NPROC];
 
 void hton_request(request_t *req) {
     req->type_request = htonl(req->type_request);
@@ -20,7 +26,7 @@ void ntoh_response(response_t *resp) {
 }
 
 
-char server_files_path[] = "Serveur/Server_Files/";
+char server_files_path[] = "Serveur/Serveur_file/";
 char complete_file_path[MAX_NAME_LEN + sizeof(server_files_path) +1];
 
 

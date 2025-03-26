@@ -16,7 +16,7 @@ LDFLAGS =
 LIBS += -lpthread
 
 SRC_SERVEUR = $(wildcard Serveur/*.c);
-SRC_CLIENTS = $(wildcard Clients_folder/*.c)
+SRC_CLIENTS = $(wildcard Clients/*.c)
 OBJS_SERVEUR =$(SRC_SERVEUR:.c=.o)
 OBJS_ClIENTS =$(SRC_CLIENTS:.c=.o)
 
@@ -29,7 +29,7 @@ all: $(PROGS)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 client_exec : $(OBJS_ClIENTS) 
-	$(CC) -o ./Clients_folder/client $(LDFLAGS) $^ $(LIBS)
+	$(CC) -o ./Clients/client $(LDFLAGS) $^ $(LIBS)
 
 serveur_exec : $(OBJS_SERVEUR)
 	@echo $(SRC_SERVEUR)
@@ -37,4 +37,4 @@ serveur_exec : $(OBJS_SERVEUR)
 	$(CC) -o ./Serveur/serveur $(LDFLAGS) $^ $(LIBS)
 
 clean:
-	rm -f ./Clients_folder/client ./Serveur/serveur ./Clients_folder/*.o ./Serveur/*.o
+	rm -f ./Clients/client ./Serveur/serveur ./Clients/*.o ./Serveur/*.o
