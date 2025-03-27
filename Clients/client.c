@@ -26,11 +26,11 @@ void ntoh_response(response_t *resp) {
 request_t requette;
 response_t response;
 
-char Client_log[] = "Clients/.Client_log";
+char Client_log[] = "Clients/.Client_log.log";
 char client_files_path[] = "Clients/Client_Files/";
 char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
-static const taille_requette=sizeof(request_t);
-static const taille_reponse_structure=sizeof(response_t);
+static const size_t taille_requette=sizeof(request_t);
+static const size_t taille_reponse_structure=sizeof(response_t);
 
 #define log_file "Clients/Client_log.log"
 

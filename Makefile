@@ -21,6 +21,9 @@ OBJS_SERVEUR =$(SRC_SERVEUR:.c=.o)
 OBJS_ClIENTS =$(SRC_CLIENTS:.c=.o)
 
 PROGS = client_exec serveur_exec
+ifdef CLIENT_VAL
+	NOM_CLIENT="Client_$(CLIENT_VAL)"
+endif
 
 
 all: $(PROGS)
@@ -29,12 +32,31 @@ all: $(PROGS)
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 client_exec : $(OBJS_ClIENTS) 
-	$(CC) -o ./Clients/client $(LDFLAGS) $^ $(LIBS)
+
+	@mkdir -p "$(NOM_CLIENT)"
+	@cp ./Clients/.Client_log.log "$(NOM_CLIENT)/"
+	@cp -r ./Clients/Client_Files "$(NOM_CLIENT)/" 
+	$(CC) -o ./$(NOM_CLIENT)/client $(LDFLAGS) $^ $(LIBS)
+
+	
 
 serveur_exec : $(OBJS_SERVEUR)
 	@echo $(SRC_SERVEUR)
 	@echo $(OBJS_SERVEUR)
 	$(CC) -o ./Serveur/serveur $(LDFLAGS) $^ $(LIBS)
 
-clean:
-	rm -f ./Clients/client ./Serveur/serveur ./Clients/*.o ./Serveur/*.o
+clean_client_o:
+	rm -f  ./Clients/*.o ./Serveur/*.o 
+
+clean_serveur:
+	rm -f ./Clients/client ./Serveur/serveur
+
+clean:clean_client_o clean_serveur
+
+clean_client :
+ifndef CLIENT_VAL
+	@rm -f -r ./Client_*
+else
+	@rm -f -r ./$(NOM_CLIENT)
+endif
+

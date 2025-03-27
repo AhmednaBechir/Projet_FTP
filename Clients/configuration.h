@@ -1,6 +1,8 @@
 #ifndef __CONFIGURATION_H__
 #define __CONFIGURATION_H__
 
+#include "csapp.h"
+
 #define Port 3333
 #define MAX_NAME_LEN 256
 #define taille_morceaux 16384     // 16 Kib
