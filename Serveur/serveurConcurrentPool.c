@@ -83,7 +83,9 @@ void Server_Body(int connfd) {
                         perror("lseek failed");
                         Close(fd_fichier_envoyer);
                     }
-                    lseek(fd_fichier_envoyer, 0, SEEK_SET);
+                    // only send the part that wasnt already downloaded
+                    reponse.taille_reponse -= requette.resume;
+                    lseek(fd_fichier_envoyer, requette.resume, SEEK_SET);
                 }   
 
                 // Convert to network byte order before sending

@@ -18,6 +18,7 @@ enum typereq_t {
 typedef struct request_t {
     enum typereq_t type_request;
     char nom_request[MAX_NAME_LEN];
+    int resume;
 } request_t;
 
 typedef struct response_t {
