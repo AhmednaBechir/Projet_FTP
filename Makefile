@@ -15,7 +15,7 @@ LDFLAGS =
 #LIBS += -lsocket -lnsl -lrt
 LIBS += -lpthread
 
-SRC_SERVEUR = $(wildcard Serveur/*.c);
+SRC_SERVEUR = $(wildcard Serveur/*.c)
 SRC_CLIENTS = $(wildcard Clients/*.c)
 OBJS_SERVEUR =$(SRC_SERVEUR:.c=.o)
 OBJS_ClIENTS =$(SRC_CLIENTS:.c=.o)

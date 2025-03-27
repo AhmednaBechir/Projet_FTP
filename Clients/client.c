@@ -1,6 +1,8 @@
 
 #include "configuration.h"
 #include <sys/time.h>
+#include "csapp.h"
+#include <arpa/inet.h>
 
 void hton_request(request_t *req) {
     req->type_request = htonl(req->type_request);
@@ -24,10 +26,11 @@ void ntoh_response(response_t *resp) {
 request_t requette;
 response_t response;
 
+char Client_log[] = "Clients/.Client_log";
 char client_files_path[] = "Clients/Client_Files/";
 char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
-
-
+static const taille_requette=sizeof(request_t);
+static const taille_reponse_structure=sizeof(response_t);
 
 void Envoi_requette(const char * file_name, enum typereq_t type_request, int clientfd) {
     char buf[MAXLINE];
