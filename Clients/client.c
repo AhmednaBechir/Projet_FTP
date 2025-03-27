@@ -32,6 +32,23 @@ char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
 static const taille_requette=sizeof(request_t);
 static const taille_reponse_structure=sizeof(response_t);
 
+#define log_file "Clients/Client_log.log"
+
+int log_file_exists() {
+
+    int log_fd = open(log_file,  O_WRONLY | O_CREAT | O_TRUNC | O_RDONLY, 0644);
+    if(log_fd < 0) {
+        return 0; 
+    }
+    else {
+        return 1;
+    }
+
+    Close(log_fd);
+}
+
+
+
 void Envoi_requette(const char * file_name, enum typereq_t type_request, int clientfd) {
     char buf[MAXLINE];
 
