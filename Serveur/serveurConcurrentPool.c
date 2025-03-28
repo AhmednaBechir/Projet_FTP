@@ -9,10 +9,12 @@ pid_t pids[NPROC];
 void hton_request(request_t *req) {
     req->type_request = htonl(req->type_request);
     // No need to convert strings
+    req->resume = htonl(req->resume);
 }
 
 void ntoh_request(request_t *req) {
     req->type_request = ntohl(req->type_request);
+    req->resume = ntohl(req->resume);
 }
 
 void hton_response(response_t *resp) {

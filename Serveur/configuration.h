@@ -1,7 +1,7 @@
 #ifndef __CONFIGURATION_H__
 #define __CONFIGURATION_H__
 
-#define Port 3333
+#define Port 1234
 #define MAX_NAME_LEN 256
 #define taille_morceaux 16384     // 16 Kib
 #define NPROC 4

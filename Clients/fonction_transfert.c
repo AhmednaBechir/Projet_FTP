@@ -18,10 +18,12 @@
 void hton_request(request_t *req) {
     req->type_request = htonl(req->type_request);
     // No need to convert strings
+    req->resume = htonl(req->resume);
 }
 
 void ntoh_request(request_t *req) {
     req->type_request = ntohl(req->type_request);
+    req->resume = ntohl(req->resume);
 }
 
 void hton_response(response_t *resp) {
@@ -149,10 +151,20 @@ void Receive_File(int clientfd,int resume) {
                 bytes_read = Rio_readn(clientfd, file_buffer + total_bytes_read, chunk_size);
 
                 resume_val+= bytes_read;
-                fichier_log=Open(LOG_FILE,O_WRONLY | O_TRUNC, 0644);
-                write_log(fichier_log,requette.nom_request,resume_val);
-                Close(fichier_log);
+                // Create a temporary log file
+                char temp_log[MAX_NAME_LEN];
+                strncpy(temp_log, LOG_FILE, MAX_NAME_LEN - 6); // Reserve space for ".temp\0
+                temp_log[MAX_NAME_LEN - 6] = '\0'; // Ensure null-termination
+                strcat(temp_log, ".temp");
 
+                // Write to the temporary file
+                int temp_fd = Open(temp_log, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+                write_log(temp_fd, requette.nom_request, resume_val);
+                Close(temp_fd);
+
+                // Atomically replace the old log file with the new one
+                rename(temp_log, LOG_FILE);
+                
                 if (bytes_read != chunk_size) {
                     perror("Error reading file chunk");
                     break;
@@ -185,7 +197,7 @@ void Receive_File(int clientfd,int resume) {
             break;
     }
 }
-/*---------------------------------------------------------------------------------------------*/
+/*--------------------------------------------------------------------------------------------------*/
 void write_log(int log_fd,char *nom_fichier , int resume){
     int x=strlen(nom_fichier);
     rio_writen(log_fd,&x,sizeof(int));
@@ -226,7 +238,7 @@ void resume_Read_log(int client_fd){
     }
 
     n = rio_readn(log_fd,nom_request,taille_nom);
-    printf("n =%ld\n",n);
+    //printf("n =%ld\n",n);
     if (n != taille_nom) {
         perror("Erreur lecture nom_request\n");
         close(log_fd);
