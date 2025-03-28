@@ -80,14 +80,18 @@ void Server_Body(int connfd) {
                     reponse.code_retour = 404;
                     reponse.taille_reponse = 0;
                 } else {    
-                    reponse.taille_reponse = lseek(fd_fichier_envoyer, 0, SEEK_END);
-                    if (reponse.taille_reponse == -1) {
-                        perror("lseek failed");
-                        Close(fd_fichier_envoyer);
+                    struct stat file_stat;
+                    if (stat(complete_file_path, &file_stat) == -1) {
+                        perror("stat failed");
+                        reponse.code_retour = 404; // file not found error code
+                        reponse.taille_reponse = 0;
+                    } else {    
+                        reponse.taille_reponse = file_stat.st_size;
+
+                        // only send the part that wasn't already downloaded
+                        reponse.taille_reponse -= requette.resume;
+                        lseek(fd_fichier_envoyer, requette.resume, SEEK_SET);
                     }
-                    // only send the part that wasnt already downloaded
-                    reponse.taille_reponse -= requette.resume;
-                    lseek(fd_fichier_envoyer, requette.resume, SEEK_SET);
                 }   
 
                 // Convert to network byte order before sending
@@ -105,7 +109,7 @@ void Server_Body(int connfd) {
                     continue;
                 }
 
-                reponse.code_retour = 0;
+                reponse.code_retour = 0; // code pour dire qu'il y a pas d'erreur
 
                 // Calculate number of chunks
                 nombre_des_morceaux = (reponse.taille_reponse + taille_morceaux - 1) / taille_morceaux;

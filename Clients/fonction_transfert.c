@@ -117,6 +117,7 @@ void Receive_File(int clientfd,int resume) {
             }else{
                 printf("complétion du fichier télécharger\n");
                 new_file_descriptor = Open(complete_file_path, O_WRONLY | O_APPEND ,0644);
+                // why this??
                 resume=requette.resume;
             }
             
