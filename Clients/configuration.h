@@ -32,6 +32,4 @@ void ntoh_request(request_t *req);
 void hton_response(response_t *resp);
 void ntoh_response(response_t *resp);
 
-pid_t pids[NPROC];
-
 #endif
