@@ -19,9 +19,9 @@ ifdef SLOW
 	CFLAGS+= -DSLOW
 endif
 
-ifdef CLIENT_VAL
-	NOM_CLIENT="Client_$(CLIENT_VAL)"
-	CFLAGS+= -DLOG_FILE=\"Client_$(CLIENT_VAL)/.Client_log.log\" -DCLIENT_FILE=\"Client_$(CLIENT_VAL)/Client_Files/\"
+ifdef CLIENT_NAME
+	NOM_CLIENT="Client_$(CLIENT_NAME)"
+	CFLAGS+= -DLOG_FILE=\"Client_$(CLIENT_NAME)/.Client_log.log\" -DCLIENT_FILE=\"Client_$(CLIENT_NAME)/Client_Files/\"
 endif
 SRC_SERVEUR = $(wildcard Serveur/*.c)
 SRC_CLIENTS = $(wildcard Clients/*.c)
@@ -32,7 +32,7 @@ PROGS = client_exec serveur_exec
 
 .PHONY: clean_client clean_client_o clean_serveur clean
 
-all: $(PROGS)
+all: help
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -58,12 +58,27 @@ clean_client_o:
 clean_serveur:
 	rm -f ./Serveur/*.o ./Serveur/serveur
 
-clean:clean_client_o clean_serveur
+clean:clean_client_o clean_serveur clean_client
 
 clean_client :
-ifndef CLIENT_VAL
+ifndef CLIENT_NAME
 	@rm -f -r ./Client_*
 else
 	@rm -f -r ./$(NOM_CLIENT)
 endif
 
+help:
+	@echo "\nCommandes du make file:\n"
+	@echo "client_exec : Pour créer un client"
+	@echo "\tAttention le client_exec prend un nom de client CLIENT_NAME=____"
+	@echo "\tRajouter SLOW permet de tester l'interruption du client"
+	@echo ""
+	@echo "exemple d'appelle : make client_exec CLIENT_NAME=exemple SLOW=1\n\tou encore : make client_exec CLIENT_NAME=exemple"
+	@echo ""
+	@echo "serveur_exec : Pour compiler le serveur."
+	@echo ""
+	@echo "clean : supprime tous les executable,les objets et les clients."
+	@echo "clean_client_o : supprime tous les fichier objet dans le dossier Clients."
+	@echo "clean_serveur : supprime tous les fichier objet et l'executable du serveur."
+	@echo "clean_client : supprime un client si l'argument CLIENT_NAME=nom_du_client sinon il supprime tous les clients."
+	@echo ""
