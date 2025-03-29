@@ -1,3 +1,4 @@
+
 #include "fonction_transfert.h"
 #include "configuration.h"
 #include "csapp.h"
@@ -116,9 +117,8 @@ void Receive_File(int clientfd,int resume) {
                 new_file_descriptor = Open(complete_file_path, O_WRONLY | O_CREAT | O_TRUNC , 0644);
             }else{
                 printf("complétion du fichier télécharger\n");
-                new_file_descriptor = Open(complete_file_path, O_WRONLY | O_APPEND ,0644);
-                // why this??
-                resume=requette.resume;
+                new_file_descriptor = Open(complete_file_path, O_WRONLY, 0644);
+                Lseek(new_file_descriptor, 0, SEEK_END);  // Seek to end to append new data
             }
             
             
