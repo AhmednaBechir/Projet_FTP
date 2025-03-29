@@ -1,7 +1,4 @@
-
 #include "fonction_transfert.h"
-#include "configuration.h"
-#include "csapp.h"
 #include <sys/time.h>
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -14,6 +11,9 @@
     #define CLIENT_FILE ""
 #endif
 
+request_t requette;
+slave_response_t slave_response;
+master_response_t master_reponse;
 
 
 void hton_request(request_t *req) {
@@ -27,25 +27,46 @@ void ntoh_request(request_t *req) {
     req->resume = ntohl(req->resume);
 }
 
-void hton_response(response_t *resp) {
+void hton_slave_response(slave_response_t *resp) {
     resp->taille_reponse = htonl(resp->taille_reponse);
     resp->code_retour = htonl(resp->code_retour);
 }
 
-void ntoh_response(response_t *resp) {
+void ntoh_slave_response(slave_response_t *resp) {
     resp->taille_reponse = ntohl(resp->taille_reponse);
     resp->code_retour = ntohl(resp->code_retour);
 }
 
-request_t requette;
-response_t response;
+void hton_master_response(master_response_t *resp) {
+    resp->port = htonl(resp->port);
+}
+void ntoh_master_response(master_response_t *resp) {
+    resp->port = ntohl(resp->port);
+}
 
-char Client_log[] = LOG_FILE; //ignorer l'erreur
-char client_files_path[] = CLIENT_FILE;//ignorer l'erreur
+char client_files_path[] = CLIENT_FILE;
 
 char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
 static const size_t taille_requette=sizeof(request_t);
-static const size_t taille_reponse_structure=sizeof(response_t);
+static const size_t taille_reponse_structure=sizeof(slave_response_t);
+static const size_t taille_master_reponse_structure = sizeof(master_response_t);
+
+
+void Receive_master_response(int clientfd) {
+    char buf[MAXLINE];
+    int bytes_read;
+
+    bytes_read = Rio_readn(clientfd, buf, taille_master_reponse_structure);
+    if (bytes_read == taille_master_reponse_structure) {
+        // Convert from network byte order
+        memcpy(&master_reponse, buf, taille_master_reponse_structure);
+        ntoh_master_response(&master_reponse);
+
+        printf("here is what i received from the master : \nthe ip adress : %s\nthe port : %d\n", 
+            master_reponse.ip_adress, master_reponse.port);
+    }
+}
+
 
 void Envoi_requette(const char * file_name, enum typereq_t type_request,int resume, int clientfd) {
     char buf[MAXLINE];
@@ -60,6 +81,7 @@ void Envoi_requette(const char * file_name, enum typereq_t type_request,int resu
     memcpy(buf, &requette, taille_requette);
     Rio_writen(clientfd, buf, taille_requette);
 }
+
 
 void Receive_File(int clientfd,int resume) {
     int bytes_read;
@@ -77,11 +99,13 @@ void Receive_File(int clientfd,int resume) {
     bytes_read = Rio_readn(clientfd, buf, taille_reponse_structure);
     if (bytes_read == taille_reponse_structure) {
         // Convert from network byte order
-        memcpy(&response, buf, taille_reponse_structure);
-        ntoh_response(&response);
+        memcpy(&slave_response, buf, taille_reponse_structure);
+        ntoh_slave_response(&slave_response);
     }
+
     int new_file_descriptor;
-    switch (response.code_retour) {
+
+    switch (slave_response.code_retour) {
         case 400:
             printf("400: Request incorrect, not processed by server\n\n");
             return;
@@ -93,7 +117,7 @@ void Receive_File(int clientfd,int resume) {
             return;
 
         case 0:
-            char *file_buffer = malloc(response.taille_reponse);
+            char *file_buffer = malloc(slave_response.taille_reponse);
             if (!file_buffer) {
                 fprintf(stderr, "Memory allocation failed\n");
                 return;
@@ -123,7 +147,7 @@ void Receive_File(int clientfd,int resume) {
             
             
             // Calculate number of chunks
-            nombre_des_morceaux = (response.taille_reponse + taille_morceaux - 1) / taille_morceaux;
+            nombre_des_morceaux = (slave_response.taille_reponse + taille_morceaux - 1) / taille_morceaux;
 
             #ifdef SLOW
                 int value = rand()%nombre_des_morceaux;
@@ -141,7 +165,7 @@ void Receive_File(int clientfd,int resume) {
                 // Calculating bytes to read for this chunk
                 int chunk_size ;
                 if (i == nombre_des_morceaux - 1) 
-                    chunk_size = (response.taille_reponse % taille_morceaux) ;// Last chunk
+                    chunk_size = (slave_response.taille_reponse % taille_morceaux) ;// Last chunk
                 else
                     chunk_size = taille_morceaux; 
 
@@ -190,7 +214,7 @@ void Receive_File(int clientfd,int resume) {
             
             printf("File received successfully:\n");
             printf("- Bytes received: %d\n", total_bytes_read);
-            printf("- Total file size: %d\n", response.taille_reponse);
+            printf("- Total file size: %d\n", slave_response.taille_reponse);
             printf("- Time taken: %.2f seconds\n", time_taken);
             printf("- Transfer speed: %.2f KB/s\n\n", kbytes_per_sec);
 
@@ -198,6 +222,7 @@ void Receive_File(int clientfd,int resume) {
             break;
     }
 }
+
 /*--------------------------------------------------------------------------------------------------*/
 void write_log(int log_fd,char *nom_fichier , int resume){
     int x=strlen(nom_fichier);
@@ -207,7 +232,6 @@ void write_log(int log_fd,char *nom_fichier , int resume){
 }
 
 int log_file_exists() {
-
     int log_fd = open(LOG_FILE,  O_RDONLY, 0644);
     if(log_fd < 0) {
         return 0; 

@@ -23,49 +23,58 @@ ifdef CLIENT_NAME
 	NOM_CLIENT="Client_$(CLIENT_NAME)"
 	CFLAGS+= -DLOG_FILE=\"Client_$(CLIENT_NAME)/.Client_log.log\" -DCLIENT_FILE=\"Client_$(CLIENT_NAME)/Client_Files/\"
 endif
-SRC_SERVEUR = $(wildcard Serveur/*.c)
+
+# Source files
+SRC_SLAVES = $(wildcard Slaves/*.c)
 SRC_CLIENTS = $(wildcard Clients/*.c)
-OBJS_SERVEUR =$(SRC_SERVEUR:.c=.o)
-OBJS_ClIENTS =$(SRC_CLIENTS:.c=.o)
+SRC_MASTER = $(wildcard Master/*.c)
 
-PROGS = client_exec serveur_exec
+# Object files
+OBJS_SLAVES = $(SRC_SLAVES:.c=.o)
+OBJS_CLIENTS = $(SRC_CLIENTS:.c=.o)
+OBJS_MASTER = $(SRC_MASTER:.c=.o)
 
-.PHONY: clean_client clean_client_o clean_serveur clean
+PROGS = client_exec slave_exec master_exec
+
+.PHONY: clean clean_client clean_client_o clean_slaves clean_master
 
 all: help
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
-client_exec : $(OBJS_ClIENTS) 
+client_exec: $(OBJS_CLIENTS) 
 ifndef NOM_CLIENT
-	$(error "le client à besoin d'un nom");
+	$(error "le client à besoin d'un nom")
 endif
 	@mkdir -p "$(NOM_CLIENT)"
 	@cp -r ./Clients/Client_Files "$(NOM_CLIENT)/" 
 	$(CC) -o ./$(NOM_CLIENT)/client $(LDFLAGS) $^ $(LIBS)
 	@$(MAKE) clean_client_o
-	
 
-serveur_exec : $(OBJS_SERVEUR)
-	@echo $(SRC_SERVEUR)
-	@echo $(OBJS_SERVEUR)
-	$(CC) -o ./Serveur/serveur $(LDFLAGS) $^ $(LIBS)
+slave_exec: $(OBJS_SLAVES)
+	$(CC) -o ./Slaves/slave $(LDFLAGS) $^ $(LIBS)
+
+master_exec: $(OBJS_MASTER)
+	$(CC) -o ./Master/master $(LDFLAGS) $^ $(LIBS)
 
 clean_client_o:
-	rm -f  ./Clients/*.o 
+	rm -f ./Clients/*.o 
 
-clean_serveur:
-	rm -f ./Serveur/*.o ./Serveur/serveur
+clean_slaves:
+	rm -f ./Slaves/*.o ./Slaves/slave
 
-clean:clean_client_o clean_serveur clean_client
+clean_master:
+	rm -f ./Master/*.o ./Master/master
 
-clean_client :
+clean_client:
 ifndef CLIENT_NAME
 	@rm -f -r ./Client_*
 else
 	@rm -f -r ./$(NOM_CLIENT)
 endif
+
+clean: clean_client_o clean_slaves clean_master clean_client
 
 help:
 	@echo "\nCommandes du make file:\n"
@@ -75,10 +84,13 @@ help:
 	@echo ""
 	@echo "exemple d'appelle : make client_exec CLIENT_NAME=exemple SLOW=1\n\tou encore : make client_exec CLIENT_NAME=exemple"
 	@echo ""
-	@echo "serveur_exec : Pour compiler le serveur."
+	@echo "slave_exec : Pour compiler les slaves."
 	@echo ""
-	@echo "clean : supprime tous les executable,les objets et les clients."
+	@echo "master_exec : Pour compiler le master."
+	@echo ""
+	@echo "clean : supprime tous les executable, les objets et les clients."
 	@echo "clean_client_o : supprime tous les fichier objet dans le dossier Clients."
-	@echo "clean_serveur : supprime tous les fichier objet et l'executable du serveur."
+	@echo "clean_slaves : supprime tous les fichier objet et l'executable des slaves."
+	@echo "clean_master : supprime tous les fichier objet et l'executable du master."
 	@echo "clean_client : supprime un client si l'argument CLIENT_NAME=nom_du_client sinon il supprime tous les clients."
 	@echo ""

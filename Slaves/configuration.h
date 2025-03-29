@@ -1,10 +1,10 @@
 #ifndef __CONFIGURATION_H__
 #define __CONFIGURATION_H__
 
-#define Port 1234
+
 #define MAX_NAME_LEN 256
 #define taille_morceaux 16384     // 16 Kib
-#define NPROC 4
+#define NPROC 2
 
 enum typereq_t {
     GET,
@@ -19,15 +19,15 @@ typedef struct request_t {
     int resume;
 } request_t;
 
-typedef struct response_t {
+typedef struct slave_response_t {
     int taille_reponse;  // Total size of file/response
     int code_retour;     // Success/error code
-} response_t;
+} slave_response_t;
 
 // Network byte order conversion functions
 void hton_request(request_t *req);
 void ntoh_request(request_t *req);
-void hton_response(response_t *resp);
-void ntoh_response(response_t *resp);
+void hton_response(slave_response_t *resp);
+void ntoh_response(slave_response_t *resp);
 
 #endif

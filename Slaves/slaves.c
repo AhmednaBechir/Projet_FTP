@@ -3,7 +3,7 @@
 #include <arpa/inet.h>
 
 static const size_t taille_requette= sizeof(request_t);
-static const size_t taille_reponse_structure = sizeof(response_t);
+static const size_t taille_slave_reponse_structure = sizeof(slave_response_t);
 pid_t pids[NPROC];
 
 void hton_request(request_t *req) {
@@ -17,18 +17,18 @@ void ntoh_request(request_t *req) {
     req->resume = ntohl(req->resume);
 }
 
-void hton_response(response_t *resp) {
+void hton_slave_response(slave_response_t *resp) {
     resp->taille_reponse = htonl(resp->taille_reponse);
     resp->code_retour = htonl(resp->code_retour);
 }
 
-void ntoh_response(response_t *resp) {
+void ntoh_slave_response(slave_response_t *resp) {
     resp->taille_reponse = ntohl(resp->taille_reponse);
     resp->code_retour = ntohl(resp->code_retour);
 }
 
 
-char server_files_path[] = "Serveur/Serveur_file/";
+char server_files_path[] = "Slaves/Serveur_file/";
 char complete_file_path[MAX_NAME_LEN + sizeof(server_files_path) +1];
 
 
@@ -41,9 +41,8 @@ void sigchld_handler(int sig) {
 
 void sigint_handler(int sig) {
     for (size_t i = 0; i < NPROC; i++) {
-        Kill(pids[i], SIGKILL);
+        Kill(-getpid(), SIGKILL);
     }
-
 }
 
 
@@ -64,10 +63,10 @@ void Server_Body(int connfd) {
         memcpy(&requette, buf, taille_requette);
         ntoh_request(&requette);
 
-        response_t reponse;
+        slave_response_t slave_reponse;
         switch (requette.type_request) {
             case GET:
-                printf("Requested filename: %s\n", requette.nom_request);
+                printf("Slave was Requested the file named : %s\n", requette.nom_request);
 
                 memset(complete_file_path, 0, sizeof(complete_file_path));
                 strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);
@@ -77,48 +76,48 @@ void Server_Body(int connfd) {
 
                 if (fd_fichier_envoyer < 0 && errno == ENOENT) {
                     perror("open failed");
-                    reponse.code_retour = 404;
-                    reponse.taille_reponse = 0;
+                    slave_reponse.code_retour = 404;
+                    slave_reponse.taille_reponse = 0;
                 } else {    
                     struct stat file_stat;
                     if (stat(complete_file_path, &file_stat) == -1) {
                         perror("stat failed");
-                        reponse.code_retour = 404; // file not found error code
-                        reponse.taille_reponse = 0;
+                        slave_reponse.code_retour = 404; // file not found error code
+                        slave_reponse.taille_reponse = 0;
                     } else {    
-                        reponse.taille_reponse = file_stat.st_size;
+                        slave_reponse.taille_reponse = file_stat.st_size;
 
                         // only send the part that wasn't already downloaded
-                        reponse.taille_reponse -= requette.resume;
+                        slave_reponse.taille_reponse -= requette.resume;
                         lseek(fd_fichier_envoyer, requette.resume, SEEK_SET);
                     }
                 }   
 
                 // Convert to network byte order before sending
-                hton_response(&reponse);
-                memcpy(buf, &reponse, taille_reponse_structure);
-                Rio_writen(connfd, buf, taille_reponse_structure);
+                hton_slave_response(&slave_reponse);
+                memcpy(buf, &slave_reponse, taille_slave_reponse_structure);
+                Rio_writen(connfd, buf, taille_slave_reponse_structure);
 
                 // Restore original values for local use
-                ntoh_response(&reponse);
+                ntoh_slave_response(&slave_reponse);
 
                 char *file_buffer = malloc(taille_morceaux);
                 if (!file_buffer) {
                     Close(fd_fichier_envoyer);
-                    reponse.code_retour = 500;
+                    slave_reponse.code_retour = 500;
                     continue;
                 }
 
-                reponse.code_retour = 0; // code pour dire qu'il y a pas d'erreur
+                slave_reponse.code_retour = 0; // code pour dire qu'il y a pas d'erreur
 
                 // Calculate number of chunks
-                nombre_des_morceaux = (reponse.taille_reponse + taille_morceaux - 1) / taille_morceaux;
+                nombre_des_morceaux = (slave_reponse.taille_reponse + taille_morceaux - 1) / taille_morceaux;
 
                 for (int i = 0; i < nombre_des_morceaux; i++) {
                     // Calculating bytes to read for this chunk
                     int chunk_size ;
                     if (i == nombre_des_morceaux - 1) 
-                        chunk_size = (reponse.taille_reponse % taille_morceaux) ;// Last chunk
+                        chunk_size = (slave_reponse.taille_reponse % taille_morceaux) ;// Last chunk
                     else
                         chunk_size = taille_morceaux; 
 
@@ -147,7 +146,7 @@ void Server_Body(int connfd) {
                 return;
 
             default:
-                reponse.code_retour = 400; // the code means the  Request is incorrect, not processed by server
+                slave_reponse.code_retour = 400; // the code means the  Request is incorrect, not processed by server
                 break;
         }
     }
@@ -161,17 +160,25 @@ void Server_Body(int connfd) {
  */
 int main(int argc, char **argv)
 {
-    //pid_t pid_pere = getpid();
+
     Signal(SIGCHLD, sigchld_handler);
-    int listenfd, connfd;
+    Signal(SIGINT, sigint_handler);
+
+    int listenfd, connfd, port;
     socklen_t clientlen;
     struct sockaddr_in clientaddr;
     char client_ip_string[INET_ADDRSTRLEN];
     char client_hostname[MAX_NAME_LEN];
 
-    
+    if (argc != 2) {
+        fprintf(stderr, "usage: %s <port>\n", argv[0]);
+        exit(0);
+    }
+    port = atoi(argv[1]);
+
+
     clientlen = (socklen_t)sizeof(clientaddr);
-    listenfd = Open_listenfd(Port);
+    listenfd = Open_listenfd(port);
 
     for (size_t i = 0; i < NPROC; i++) {
         pids[i]= Fork();
@@ -192,7 +199,7 @@ int main(int argc, char **argv)
         Inet_ntop(AF_INET, &clientaddr.sin_addr, client_ip_string,
                 INET_ADDRSTRLEN);
         
-        printf("server connected to %s (%s)\n", client_hostname,
+        printf("Slave connected to %s (%s)\n", client_hostname,
             client_ip_string);
 
         
