@@ -17,15 +17,14 @@ void sigchld_handler(int sig) {
 
 int Connecting_master_to_all_slaves() {
     int connxfd;
-    int port = 5200; /* slaves listen on port : 5000+number_of_slave, so for exemple slave 4 should listen on port 5003 since the slave numbers start at 0 
-                        and since all the servers and clients run on the same machine, the ip adress is always the same.*/
-
+    /* slaves listen on port : Base_Slave_Port+number_of_slave, so for exemple if Base_Slave_Port is 5000 and the slave is number 4 he should listen on port 5003 since the slave numbers start at 0 
+    and since all the servers and clients run on the same machine, the ip adress is always the same.*/
     for(int i=0; i< NB_SLAVES; i++) {                    
-        connxfd = open_clientfd(local_machine_ip_adress, port + i);  // le nombre de port de chaque esclave est : le nombre de port de base + le nombre d'esclave
+        connxfd = open_clientfd(local_machine_ip_adress, Base_Slave_Port + i);  // le nombre de port de chaque esclave est : le nombre de port de base + le nombre d'esclave
         if(connxfd > 0) {
             // recuperer et garder les informations necessaires a la connexion d'un client avec ce serveur esclave
             strcpy(slaves[i].ip_adress, local_machine_ip_adress);
-            slaves[i].port = port + i;
+            slaves[i].port = Base_Slave_Port + i;
 
             Close(connxfd); // fermer la connexion entre le maitre et cet esclave
 
@@ -39,16 +38,12 @@ int Connecting_master_to_all_slaves() {
 
 void Master_Body(int connfd) {
     char buf[MAXLINE];
-    
-    master_response_t master_reponse;
-
-    strcpy(master_reponse.ip_adress , slaves[current_slave_index].ip_adress);
-    master_reponse.port = slaves[current_slave_index].port;
 
     // Convert to network byte order before sending
-    hton_master_response(&master_reponse);
+    hton_master_response(&slaves[current_slave_index]);
     
-    memcpy(buf, &master_reponse, taille_master_reponse_structure);
+    memcpy(buf, &slaves[current_slave_index], taille_master_reponse_structure);
+    // send the ip adress and port of chosen slave to the client
     Rio_writen(connfd, buf, taille_master_reponse_structure);
 }
 

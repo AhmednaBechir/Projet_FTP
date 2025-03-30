@@ -54,23 +54,27 @@ void Server_Body(int connfd) {
     int nombre_des_morceaux;
     
     while (1) {  // Allow multiple requests per connection
+        // receive the request from a client
         n = Rio_readn(connfd, buf, taille_requette);
         if (n != taille_requette) {
             break;  // Connection error or closed
         }
 
-        // Convert from network byte order
         memcpy(&requette, buf, taille_requette);
+        // Convert from network byte order        
         ntoh_request(&requette);
 
         slave_response_t slave_reponse;
         switch (requette.type_request) {
             case GET:
-                printf("Slave was Requested the file named : %s\n", requette.nom_request);
+                printf("A request was sent to the Slave for the file named : %s\n", requette.nom_request);
 
-                memset(complete_file_path, 0, sizeof(complete_file_path));
-                strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);
-                strcat(complete_file_path, requette.nom_request);
+                // Reset path buffer  
+                memset(complete_file_path, 0, sizeof(complete_file_path));  
+                // Copy base dir into the the path buffer(safe length)  
+                strncpy(complete_file_path, server_files_path, sizeof(complete_file_path) - 1);  
+                // Append requested filename onto the buffer 
+                strcat(complete_file_path, requette.nom_request);  
 
                 fd_fichier_envoyer = open(complete_file_path, O_RDONLY);
 
@@ -84,9 +88,8 @@ void Server_Body(int connfd) {
                         perror("stat failed");
                         slave_reponse.code_retour = 404; // file not found error code
                         slave_reponse.taille_reponse = 0;
-                    } else {    
+                    } else {                            
                         slave_reponse.taille_reponse = file_stat.st_size;
-
                         // only send the part that wasn't already downloaded
                         slave_reponse.taille_reponse -= requette.resume;
                         lseek(fd_fichier_envoyer, requette.resume, SEEK_SET);
@@ -95,12 +98,15 @@ void Server_Body(int connfd) {
 
                 // Convert to network byte order before sending
                 hton_slave_response(&slave_reponse);
+
+                // send header to the client
                 memcpy(buf, &slave_reponse, taille_slave_reponse_structure);
                 Rio_writen(connfd, buf, taille_slave_reponse_structure);
 
                 // Restore original values for local use
                 ntoh_slave_response(&slave_reponse);
 
+                // load the file in chuncks(morceaux)
                 char *file_buffer = malloc(taille_morceaux);
                 if (!file_buffer) {
                     Close(fd_fichier_envoyer);
@@ -124,26 +130,36 @@ void Server_Body(int connfd) {
                     // Ensuring chunk_size is not zero                
                     if (chunk_size == 0)
                         chunk_size = taille_morceaux ; // edge case for when file size is multiple de la taile des morceaux
-
+                    
+                    // read the chunck into the buffer
                     n = Rio_readn(fd_fichier_envoyer, file_buffer, chunk_size);
                     
                     if (n != chunk_size) {
                         perror("Error reading file chunk");
                         break;
                     }
-
+                    // send the chunck in the buffer to the client
                     Rio_writen(connfd, file_buffer, chunk_size);
                 }
             
                 
                 if(fd_fichier_envoyer > 0)
                     Close(fd_fichier_envoyer);
+
                 free(file_buffer);
                 break;
 
             case BYE:
                 // Client wants to end the connection
                 return;
+
+            case LS:
+                // non traite encore par notre server
+                break;  
+
+            case PUT:
+                // non traite encore par notre server
+                break;            
 
             default:
                 slave_reponse.code_retour = 400; // the code means the  Request is incorrect, not processed by server
@@ -170,16 +186,19 @@ int main(int argc, char **argv)
     char client_ip_string[INET_ADDRSTRLEN];
     char client_hostname[MAX_NAME_LEN];
 
+    clientlen = (socklen_t)sizeof(clientaddr);
+
     if (argc != 2) {
         fprintf(stderr, "usage: %s <port>\n", argv[0]);
         exit(0);
     }
+    // we prompt the user to give us a port number in the params of the program because we are trying to run multiple slave servers from the same machine, so we need different ports for each machine
     port = atoi(argv[1]);
 
 
-    clientlen = (socklen_t)sizeof(clientaddr);
     listenfd = Open_listenfd(port);
 
+    // creer les processus fils du pool
     for (size_t i = 0; i < NPROC; i++) {
         pids[i]= Fork();
         if (pids[i]==0) {
@@ -191,6 +210,8 @@ int main(int argc, char **argv)
     while (1) {
         
         while ((connfd = accept(listenfd, (SA *)&clientaddr, &clientlen)) <0) ;
+        // one of the proc will be the one to leave accept and execute this while the rest will keep on looping
+
         /* determine the name of the client */
         Getnameinfo((SA *) &clientaddr, clientlen,
                     client_hostname, MAX_NAME_LEN, 0, 0, 0);
@@ -207,6 +228,7 @@ int main(int argc, char **argv)
                 
         Close(connfd);           
         
+        // when the client sends bye to close the connexion the proc will loop back to the begining and try to be the one to leave accept
     }
          
 }

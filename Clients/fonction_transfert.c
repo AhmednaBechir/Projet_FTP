@@ -44,9 +44,8 @@ void ntoh_master_response(master_response_t *resp) {
     resp->port = ntohl(resp->port);
 }
 
-char client_files_path[] = CLIENT_FILE;
 
-char complete_file_path[MAX_NAME_LEN + sizeof(client_files_path) + 1];
+char complete_file_path[MAX_NAME_LEN + sizeof(CLIENT_FILE) + 1];
 static const size_t taille_requette=sizeof(request_t);
 static const size_t taille_reponse_structure=sizeof(slave_response_t);
 static const size_t taille_master_reponse_structure = sizeof(master_response_t);
@@ -58,8 +57,8 @@ void Receive_master_response(int clientfd) {
 
     bytes_read = Rio_readn(clientfd, buf, taille_master_reponse_structure);
     if (bytes_read == taille_master_reponse_structure) {
-        // Convert from network byte order
         memcpy(&master_reponse, buf, taille_master_reponse_structure);
+        // Convert from network byte order
         ntoh_master_response(&master_reponse);
 
         printf("here is what i received from the master : \nthe ip adress : %s\nthe port : %d\n", 
@@ -71,14 +70,17 @@ void Receive_master_response(int clientfd) {
 void Envoi_requette(const char * file_name, enum typereq_t type_request,int resume, int clientfd) {
     char buf[MAXLINE];
 
-    strncpy(requette.nom_request, file_name, MAX_NAME_LEN - 1);
-    requette.nom_request[MAX_NAME_LEN - 1] = '\0';
-
+    // Remplissage des champs de la requête
     requette.type_request = type_request;
-    requette.resume=resume;
+    requette.resume = resume;
+    strncpy(requette.nom_request, file_name, MAX_NAME_LEN - 1);
+    requette.nom_request[MAX_NAME_LEN - 1] = '\0'; // assure null termination
+
     // Convert to network byte order
     hton_request(&requette);
+
     memcpy(buf, &requette, taille_requette);
+    // send request to the server
     Rio_writen(clientfd, buf, taille_requette);
 }
 
@@ -90,16 +92,14 @@ void Receive_File(int clientfd,int resume) {
     int nombre_des_morceaux;
     struct timeval start, end;
     int fichier_log;
-
     
     // Start time
     gettimeofday(&start, NULL);
     
-
     bytes_read = Rio_readn(clientfd, buf, taille_reponse_structure);
     if (bytes_read == taille_reponse_structure) {
-        // Convert from network byte order
         memcpy(&slave_response, buf, taille_reponse_structure);
+        // Convert from network byte order
         ntoh_slave_response(&slave_response);
     }
 
@@ -125,15 +125,15 @@ void Receive_File(int clientfd,int resume) {
             
             // Add the client files path to the empty complete file path
             memset(complete_file_path, 0, sizeof(complete_file_path));
-            strncpy(complete_file_path, client_files_path, sizeof(complete_file_path) - 1);
+            strncpy(complete_file_path, CLIENT_FILE, sizeof(complete_file_path) - 1);
             strcat(complete_file_path, requette.nom_request);
 
             // Création d'un log
-            fichier_log=Open(LOG_FILE,O_WRONLY | O_CREAT |O_TRUNC, 0644);
-            int resume_val=0;
+            fichier_log = Open(LOG_FILE,O_WRONLY | O_CREAT |O_TRUNC, 0644);
+            int resume_val = 0;
             char * nom_fichier = requette.nom_request;
 
-            write_log(fichier_log,nom_fichier,resume_val);
+            write_log(fichier_log, nom_fichier, resume_val);
             Close(fichier_log);
             // Save file locally
             if(resume==0){                    
@@ -155,13 +155,12 @@ void Receive_File(int clientfd,int resume) {
             #endif
 
             for (int i = 0; i < nombre_des_morceaux; i++) {
-
-            #ifdef SLOW
-                if (i == value){
-                    printf("Ctrl+C pour tester la gestion d'interruption du CLient\n");
-                    scanf("Tape pour continuer");
-                }
-            #endif
+                #ifdef SLOW
+                    if (i == value) {
+                        printf("Ctrl+C pour tester la gestion d'interruption du CLient\n");
+                        scanf("Tape pour continuer");
+                    }
+                #endif
                 // Calculating bytes to read for this chunk
                 int chunk_size ;
                 if (i == nombre_des_morceaux - 1) 
@@ -199,12 +198,11 @@ void Receive_File(int clientfd,int resume) {
 
                 // Write the chunk to file
                 Rio_writen(new_file_descriptor, file_buffer + total_bytes_read - bytes_read, bytes_read); 
-
             }
 
             Close(new_file_descriptor);
             
-
+            // Delete the log file since the downlaod was successfull
             remove(LOG_FILE);
 
             gettimeofday(&end, NULL);
@@ -214,7 +212,7 @@ void Receive_File(int clientfd,int resume) {
             
             printf("File received successfully:\n");
             printf("- Bytes received: %d\n", total_bytes_read);
-            printf("- Total file size: %d\n", slave_response.taille_reponse);
+            printf("- Total file size: %d\n", slave_response.taille_reponse + requette.resume);
             printf("- Time taken: %.2f seconds\n", time_taken);
             printf("- Transfer speed: %.2f KB/s\n\n", kbytes_per_sec);
 
@@ -223,9 +221,9 @@ void Receive_File(int clientfd,int resume) {
     }
 }
 
-/*--------------------------------------------------------------------------------------------------*/
+/*----------------------------------------------------------------------------------------------------------*/
 void write_log(int log_fd,char *nom_fichier , int resume){
-    int x=strlen(nom_fichier);
+    int x = strlen(nom_fichier);
     rio_writen(log_fd,&x,sizeof(int));
     rio_writen(log_fd,nom_fichier,x );
     rio_writen(log_fd,&resume,sizeof(int));
@@ -263,7 +261,6 @@ void resume_Read_log(int client_fd){
     }
 
     n = rio_readn(log_fd,nom_request,taille_nom);
-    //printf("n =%ld\n",n);
     if (n != taille_nom) {
         perror("Erreur lecture nom_request\n");
         close(log_fd);
