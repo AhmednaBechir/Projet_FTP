@@ -55,9 +55,9 @@ void Server_Body(int connfd) {
     
     while (1) {  // Allow multiple requests per connection
         // receive the request from a client
-        n = Rio_readn(connfd, buf, taille_requette);
+        n = rio_readn(connfd, buf, taille_requette);
         if (n != taille_requette) {
-            break;  // Connection error or closed
+            return;  // client socket closed
         }
 
         memcpy(&requette, buf, taille_requette);
@@ -101,8 +101,12 @@ void Server_Body(int connfd) {
 
                 // send header to the client
                 memcpy(buf, &slave_reponse, taille_slave_reponse_structure);
-                Rio_writen(connfd, buf, taille_slave_reponse_structure);
-
+                n = rio_writen(connfd, buf, taille_slave_reponse_structure);
+                if(n<=0) {
+                     if(fd_fichier_envoyer > 0)
+                            Close(fd_fichier_envoyer); 
+                    return;
+                }
                 // Restore original values for local use
                 ntoh_slave_response(&slave_reponse);
 
@@ -139,7 +143,13 @@ void Server_Body(int connfd) {
                         break;
                     }
                     // send the chunck in the buffer to the client
-                    Rio_writen(connfd, file_buffer, chunk_size);
+                    n = rio_writen(connfd, file_buffer, chunk_size);
+                    if(n<=0) {
+                        if(fd_fichier_envoyer > 0)
+                            Close(fd_fichier_envoyer); 
+
+                        free(file_buffer);
+                    }
                 }
             
                 
@@ -169,7 +179,6 @@ void Server_Body(int connfd) {
 }
 
 
-
 /* 
  * Note that this code only works with IPv4 addresses
  * (IPv6 is not supported)
@@ -179,6 +188,7 @@ int main(int argc, char **argv)
 
     Signal(SIGCHLD, sigchld_handler);
     Signal(SIGINT, sigint_handler);
+    Signal(SIGPIPE, SIG_IGN);
 
     int listenfd, connfd, port;
     socklen_t clientlen;
